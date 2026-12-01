@@ -5,20 +5,9 @@
       "description": "Authorized game owner UID record verified for Owner Control Panel access.",
       "type": "object",
       "properties": {
-        "uid": {
-          "type": "string",
-          "description": "Firebase Auth UID of the owner."
-        },
-        "role": {
-          "type": "string",
-          "enum": ["owner"],
-          "description": "Fixed owner role identifier."
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp written via FieldValue.serverTimestamp()."
-        }
+        "uid": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "role": { "type": "string", "enum": ["owner"], "description": "Fixed owner role identifier." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
       },
       "required": ["uid", "role", "createdAt"]
     },
@@ -27,31 +16,12 @@
       "description": "Secondary salted SHA-256 owner passcode metadata (never plaintext secrets).",
       "type": "object",
       "properties": {
-        "ownerUid": {
-          "type": "string",
-          "description": "UID of the owner who claimed or rotated the secondary passcode."
-        },
-        "claimed": {
-          "type": "boolean",
-          "description": "Whether the secondary owner passcode is active."
-        },
-        "salt": {
-          "type": "string",
-          "description": "Base64 16-byte random salt."
-        },
-        "passHash": {
-          "type": "string",
-          "description": "Base64 SHA-256 salted passcode digest."
-        },
-        "updatedBy": {
-          "type": "string",
-          "description": "UID of the admin performing the update."
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp written via FieldValue.serverTimestamp()."
-        }
+        "ownerUid": { "type": "string", "description": "UID of the owner who claimed or rotated the secondary passcode." },
+        "claimed": { "type": "boolean", "description": "Whether the secondary owner passcode is active." },
+        "salt": { "type": "string", "description": "Base64 16-byte random salt." },
+        "passHash": { "type": "string", "description": "Base64 SHA-256 salted passcode digest." },
+        "updatedBy": { "type": "string", "description": "UID of the admin performing the update." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
       },
       "required": ["ownerUid", "claimed", "salt", "passHash", "updatedBy", "updatedAt"]
     },
@@ -60,28 +30,11 @@
       "description": "Draft or live published game configuration controlled by the Owner Dashboard.",
       "type": "object",
       "properties": {
-        "configJson": {
-          "type": "string",
-          "description": "Serialized OwnerConfigDto JSON payload governing maps, missions, police, vehicles, characters, ads, and game settings."
-        },
-        "version": {
-          "type": "integer",
-          "description": "Monotonic configuration version number."
-        },
-        "updatedBy": {
-          "type": "string",
-          "description": "UID of the owner publishing or saving draft changes."
-        },
-        "publishedAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp when published via FieldValue.serverTimestamp()."
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp of latest modification via FieldValue.serverTimestamp()."
-        }
+        "configJson": { "type": "string", "description": "Serialized OwnerConfigDto JSON payload." },
+        "version": { "type": "integer", "description": "Monotonic configuration version number." },
+        "updatedBy": { "type": "string", "description": "UID of the owner publishing or saving draft changes." },
+        "publishedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when published." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of latest modification." }
       },
       "required": ["configJson", "version", "updatedBy", "updatedAt"]
     },
@@ -90,101 +43,204 @@
       "description": "Versioned snapshot of published configuration for rollback and restore.",
       "type": "object",
       "properties": {
-        "label": {
-          "type": "string",
-          "description": "Human-readable snapshot label."
-        },
-        "configJson": {
-          "type": "string",
-          "description": "Serialized OwnerConfigDto JSON snapshot."
-        },
-        "version": {
-          "type": "integer",
-          "description": "Version number captured in this backup."
-        },
-        "createdBy": {
-          "type": "string",
-          "description": "UID of the owner creating the backup."
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp written via FieldValue.serverTimestamp()."
-        }
+        "label": { "type": "string", "description": "Human-readable snapshot label." },
+        "configJson": { "type": "string", "description": "Serialized OwnerConfigDto JSON snapshot." },
+        "version": { "type": "integer", "description": "Version number captured in this backup." },
+        "createdBy": { "type": "string", "description": "UID of the owner creating the backup." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp." }
       },
       "required": ["label", "configJson", "version", "createdBy", "createdAt"]
     },
     "PlayerAccount": {
       "title": "PlayerAccount",
-      "description": "Registered non-PII player gameplay progress and moderation status.",
+      "description": "Private player progress and moderation status.",
       "type": "object",
       "properties": {
-        "userId": {
-          "type": "string",
-          "description": "Firebase Auth UID of the player."
-        },
-        "displayName": {
-          "type": "string",
-          "description": "Public in-game display name (no PII)."
-        },
-        "cash": {
-          "type": "integer",
-          "description": "Current in-game cash balance."
-        },
-        "xp": {
-          "type": "integer",
-          "description": "Current experience points."
-        },
-        "level": {
-          "type": "integer",
-          "description": "Computed player rank level."
-        },
-        "selectedCityId": {
-          "type": "string",
-          "description": "Currently active playable city ID."
-        },
-        "completedMissionsCount": {
-          "type": "integer",
-          "description": "Count of completed missions."
-        },
-        "banned": {
-          "type": "boolean",
-          "description": "Owner-controlled account suspension flag."
-        },
-        "resetRequested": {
-          "type": "boolean",
-          "description": "Owner-triggered progress reset flag consumed on player sync."
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp written via FieldValue.serverTimestamp()."
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp written via FieldValue.serverTimestamp()."
-        }
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "cash": { "type": "integer" },
+        "xp": { "type": "integer" },
+        "level": { "type": "integer" },
+        "selectedCityId": { "type": "string" },
+        "completedMissionsCount": { "type": "integer" },
+        "banned": { "type": "boolean" },
+        "resetRequested": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": [
-        "userId",
-        "displayName",
-        "cash",
-        "xp",
-        "level",
-        "selectedCityId",
-        "completedMissionsCount",
-        "banned",
-        "resetRequested",
-        "createdAt",
-        "updatedAt"
+        "userId", "displayName", "cash", "xp", "level",
+        "selectedCityId", "completedMissionsCount", "banned", "resetRequested",
+        "createdAt", "updatedAt"
       ]
+    },
+    "PublicProfile": {
+      "title": "PublicProfile",
+      "description": "Public multiplayer profile for username search, friend presence, leaderboards, and avatar inspection.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "username": { "type": "string" },
+        "usernameLower": { "type": "string" },
+        "displayName": { "type": "string" },
+        "characterId": { "type": "string" },
+        "outfit": { "type": "string" },
+        "skinHex": { "type": "string" },
+        "hairHex": { "type": "string" },
+        "level": { "type": "integer" },
+        "xp": { "type": "integer" },
+        "cash": { "type": "integer" },
+        "completedMissionsCount": { "type": "integer" },
+        "racesWon": { "type": "integer" },
+        "ownedVehicles": { "type": "array", "description": "List of owned vehicle kinds." },
+        "online": { "type": "boolean" },
+        "currentRoomId": { "type": "string" },
+        "currentCityId": { "type": "string" },
+        "lastSeenAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "username", "usernameLower", "displayName",
+        "characterId", "outfit", "skinHex", "hairHex",
+        "level", "xp", "cash", "completedMissionsCount", "racesWon",
+        "ownedVehicles", "online", "currentRoomId", "currentCityId",
+        "lastSeenAt", "updatedAt"
+      ]
+    },
+    "FriendEdge": {
+      "title": "FriendEdge",
+      "description": "Friend request or accepted friendship between two players.",
+      "type": "object",
+      "properties": {
+        "fromUid": { "type": "string" },
+        "toUid": { "type": "string" },
+        "fromUsername": { "type": "string" },
+        "toUsername": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "status": { "type": "string", "enum": ["pending", "accepted", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fromUid", "toUid", "fromUsername", "toUsername", "memberUids", "status", "createdAt", "updatedAt"]
+    },
+    "MultiplayerRoom": {
+      "title": "MultiplayerRoom",
+      "description": "Online open-world multiplayer room (public or private, up to 16 players) with co-op missions and race lobby state.",
+      "type": "object",
+      "properties": {
+        "roomCode": { "type": "string" },
+        "name": { "type": "string" },
+        "ownerUid": { "type": "string" },
+        "ownerUsername": { "type": "string" },
+        "cityId": { "type": "string" },
+        "isPublic": { "type": "boolean" },
+        "maxPlayers": { "type": "integer" },
+        "memberUids": { "type": "array" },
+        "bannedUids": { "type": "array" },
+        "status": { "type": "string", "enum": ["open", "closed"] },
+        "coopMissionJson": { "type": "string" },
+        "raceStateJson": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "roomCode", "name", "ownerUid", "ownerUsername", "cityId",
+        "isPublic", "maxPlayers", "memberUids", "bannedUids", "status",
+        "coopMissionJson", "raceStateJson", "createdAt", "updatedAt"
+      ]
+    },
+    "RoomPlayerState": {
+      "title": "RoomPlayerState",
+      "description": "Real-time player position, movement, vehicle, appearance, and race progress in a room.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "username": { "type": "string" },
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "z": { "type": "number" },
+        "angle": { "type": "number" },
+        "vx": { "type": "number" },
+        "vz": { "type": "number" },
+        "moveSpeedRatio": { "type": "number" },
+        "crouching": { "type": "boolean" },
+        "isJumping": { "type": "boolean" },
+        "isSwimming": { "type": "boolean" },
+        "inVehicle": { "type": "boolean" },
+        "vehicleKind": { "type": "string" },
+        "vehicleColor": { "type": "string" },
+        "vehicleSpeed": { "type": "number" },
+        "health": { "type": "integer" },
+        "characterId": { "type": "string" },
+        "outfit": { "type": "string" },
+        "skinHex": { "type": "string" },
+        "hairHex": { "type": "string" },
+        "raceCheckpoint": { "type": "integer" },
+        "raceFinishedMs": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "username", "x", "y", "z", "angle", "vx", "vz",
+        "moveSpeedRatio", "crouching", "isJumping", "isSwimming",
+        "inVehicle", "vehicleKind", "vehicleColor", "vehicleSpeed",
+        "health", "characterId", "outfit", "skinHex", "hairHex",
+        "raceCheckpoint", "raceFinishedMs", "updatedAt"
+      ]
+    },
+    "RoomChatMessage": {
+      "title": "RoomChatMessage",
+      "description": "In-game room text message or quick message.",
+      "type": "object",
+      "properties": {
+        "senderUid": { "type": "string" },
+        "senderUsername": { "type": "string" },
+        "text": { "type": "string" },
+        "msgType": { "type": "string", "enum": ["chat", "quick", "system"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderUid", "senderUsername", "text", "msgType", "createdAt"]
+    },
+    "RoomInvite": {
+      "title": "RoomInvite",
+      "description": "Direct room, mission, or race invitation from one player to a friend.",
+      "type": "object",
+      "properties": {
+        "fromUid": { "type": "string" },
+        "fromUsername": { "type": "string" },
+        "toUid": { "type": "string" },
+        "roomId": { "type": "string" },
+        "roomName": { "type": "string" },
+        "roomCode": { "type": "string" },
+        "inviteType": { "type": "string", "enum": ["room", "mission", "race"] },
+        "missionTitle": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "accepted", "declined"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "fromUid", "fromUsername", "toUid", "roomId", "roomName", "roomCode",
+        "inviteType", "missionTitle", "status", "createdAt"
+      ]
+    },
+    "PlayerReport": {
+      "title": "PlayerReport",
+      "description": "Player abuse, spam, or cheating report submitted for owner moderation.",
+      "type": "object",
+      "properties": {
+        "reporterUid": { "type": "string" },
+        "reportedUid": { "type": "string" },
+        "reportedUsername": { "type": "string" },
+        "roomId": { "type": "string" },
+        "reason": { "type": "string" },
+        "status": { "type": "string", "enum": ["open", "reviewed"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterUid", "reportedUid", "reportedUsername", "roomId", "reason", "status", "createdAt"]
     }
   },
   "firestore": {
     "/admins/{uid}": {
       "schema": { "$ref": "#/entities/AdminClaim" },
-      "description": "Verified game owner accounts permitted to administer maps, missions, police, vehicles, characters, ads, settings, and players."
+      "description": "Verified game owner accounts."
     },
     "/ownerConfig/meta": {
       "schema": { "$ref": "#/entities/OwnerMeta" },
@@ -196,11 +252,39 @@
     },
     "/gameConfig/published/backups/{backupId}": {
       "schema": { "$ref": "#/entities/ConfigBackup" },
-      "description": "Historical published configuration snapshots for owner rollback and restore."
+      "description": "Historical published configuration snapshots."
     },
     "/players/{playerId}": {
       "schema": { "$ref": "#/entities/PlayerAccount" },
-      "description": "Player gameplay progress records managed by players (own doc) and moderated by the owner."
+      "description": "Private player progress and moderation status."
+    },
+    "/publicProfiles/{userId}": {
+      "schema": { "$ref": "#/entities/PublicProfile" },
+      "description": "Public multiplayer player profiles, presence, and leaderboards."
+    },
+    "/friendRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/FriendEdge" },
+      "description": "Friend requests and active friendships keyed by deterministic UID pairs."
+    },
+    "/rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/MultiplayerRoom" },
+      "description": "Online multiplayer city rooms (up to 16 players) with co-op missions and race state."
+    },
+    "/rooms/{roomId}/players/{playerId}": {
+      "schema": { "$ref": "#/entities/RoomPlayerState" },
+      "description": "Real-time player movement and vehicle state inside a multiplayer room."
+    },
+    "/rooms/{roomId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/RoomChatMessage" },
+      "description": "In-game text chat and quick messages within a room."
+    },
+    "/roomInvites/{inviteId}": {
+      "schema": { "$ref": "#/entities/RoomInvite" },
+      "description": "Friend invitations to multiplayer rooms, co-op missions, and races."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/PlayerReport" },
+      "description": "Abuse and cheat reports submitted by players."
     }
   }
 }

@@ -177,79 +177,6 @@ fun CityLifeScreen(
     )
   }
 
-  val bridge =
-    remember(viewModel) {
-      object {
-        @JavascriptInterface
-        fun openStudioSheet(tabName: String, snapshotJson: String?) {
-          var subTab = "story"
-          val tab =
-            when (tabName.lowercase()) {
-              "inventory" -> StudioTab.INVENTORY
-              "billboards" -> StudioTab.BILLBOARDS
-              "garage" -> StudioTab.GARAGE
-              "combat" -> StudioTab.COMBAT
-              "missions" -> StudioTab.MISSIONS
-              "missions_story" -> {
-                subTab = "story"
-                StudioTab.MISSIONS
-              }
-              "missions_free" -> {
-                subTab = "free"
-                StudioTab.MISSIONS
-              }
-              "maps" -> StudioTab.MAPS
-              "settings" -> StudioTab.SETTINGS
-              "world" -> StudioTab.WORLD
-              "owner" -> StudioTab.OWNER
-              else -> StudioTab.WARDROBE
-            }
-          viewModel.openStudio(tab, snapshotJson, subTab)
-        }
-
-        @JavascriptInterface
-        fun openPhotoPicker(targetType: String, targetId: String) {
-          webViewRef?.post { launchPhotoPicker(targetType, targetId) }
-        }
-
-        @JavascriptInterface
-        fun saveGameState(json: String) {
-          viewModel.repository.saveGameStateJson(json)
-        }
-
-        @JavascriptInterface
-        fun loadGameState(): String {
-          return viewModel.repository.loadGameStateJson()
-        }
-
-        @JavascriptInterface
-        fun syncStateSnapshot(json: String) {
-          viewModel.syncSnapshot(json)
-        }
-
-        @JavascriptInterface
-        fun requestInitialCustomPhotos() {
-          webViewRef?.post {
-            val st = viewModel.uiState.value
-            val effectiveCfg = if (st.isPreviewActive) st.draftConfig else st.publishedConfig
-            pushOwnerConfigToEngine(
-              effectiveCfg.normalized(st.isOwnerUnlocked).toJson(),
-              st.isPreviewActive,
-            )
-            st.customCharacterDataUrls.forEach { (id, url) ->
-              pushPhotoToGame("character", id, url)
-            }
-            st.customBillboardDataUrls.forEach { (id, url) ->
-              pushPhotoToGame("billboard", id, url)
-            }
-            st.customVehicleDataUrls.forEach { (kind, url) ->
-              pushPhotoToGame("vehicle", kind, url)
-            }
-          }
-        }
-      }
-    }
-
   Box(
     modifier =
       Modifier.fillMaxSize()
@@ -275,7 +202,15 @@ fun CityLifeScreen(
 
           webViewClient = WebViewClient()
           webChromeClient = WebChromeClient()
-          addJavascriptInterface(bridge, "AndroidBridge")
+          val jsBridge =
+            CityLifeJsBridge(
+              viewModel = viewModel,
+              onPost = { action -> post(action) },
+              onLaunchPhotoPicker = { targetType, targetId -> launchPhotoPicker(targetType, targetId) },
+              onPushOwnerConfig = { json, isPreview -> pushOwnerConfigToEngine(json, isPreview) },
+              onPushPhoto = { type, id, url -> pushPhotoToGame(type, id, url) },
+            )
+          addJavascriptInterface(jsBridge, "AndroidBridge")
           loadUrl("file:///android_asset/citylife/index.html")
           webViewRef = this
         }
@@ -521,6 +456,84 @@ fun CityLifeScreen(
         viewModel.updateWeather(weather)
       },
       ownerCallbacks = ownerCallbacks,
+    )
+  }
+}
+
+internal class CityLifeJsBridge(
+  private val viewModel: CityLifeViewModel,
+  private val onPost: (Runnable) -> Unit,
+  private val onLaunchPhotoPicker: (targetType: String, targetId: String) -> Unit,
+  private val onPushOwnerConfig: (configJson: String, isPreview: Boolean) -> Unit,
+  private val onPushPhoto: (targetType: String, targetId: String, dataUrl: String?) -> Unit,
+) {
+  @JavascriptInterface
+  fun openStudioSheet(tabName: String, snapshotJson: String?) {
+    var subTab = "story"
+    val tab =
+      when (tabName.lowercase()) {
+        "inventory" -> StudioTab.INVENTORY
+        "billboards" -> StudioTab.BILLBOARDS
+        "garage" -> StudioTab.GARAGE
+        "combat" -> StudioTab.COMBAT
+        "missions" -> StudioTab.MISSIONS
+        "missions_story" -> {
+          subTab = "story"
+          StudioTab.MISSIONS
+        }
+        "missions_free" -> {
+          subTab = "free"
+          StudioTab.MISSIONS
+        }
+        "maps" -> StudioTab.MAPS
+        "settings" -> StudioTab.SETTINGS
+        "world" -> StudioTab.WORLD
+        "owner" -> StudioTab.OWNER
+        else -> StudioTab.WARDROBE
+      }
+    viewModel.openStudio(tab, snapshotJson, subTab)
+  }
+
+  @JavascriptInterface
+  fun openPhotoPicker(targetType: String, targetId: String) {
+    onPost(Runnable { onLaunchPhotoPicker(targetType, targetId) })
+  }
+
+  @JavascriptInterface
+  fun saveGameState(json: String) {
+    viewModel.repository.saveGameStateJson(json)
+  }
+
+  @JavascriptInterface
+  fun loadGameState(): String {
+    return viewModel.repository.loadGameStateJson()
+  }
+
+  @JavascriptInterface
+  fun syncStateSnapshot(json: String) {
+    viewModel.syncSnapshot(json)
+  }
+
+  @JavascriptInterface
+  fun requestInitialCustomPhotos() {
+    onPost(
+      Runnable {
+        val st = viewModel.uiState.value
+        val effectiveCfg = if (st.isPreviewActive) st.draftConfig else st.publishedConfig
+        onPushOwnerConfig(
+          effectiveCfg.normalized(st.isOwnerUnlocked).toJson(),
+          st.isPreviewActive,
+        )
+        st.customCharacterDataUrls.forEach { (id, url) ->
+          onPushPhoto("character", id, url)
+        }
+        st.customBillboardDataUrls.forEach { (id, url) ->
+          onPushPhoto("billboard", id, url)
+        }
+        st.customVehicleDataUrls.forEach { (kind, url) ->
+          onPushPhoto("vehicle", kind, url)
+        }
+      }
     )
   }
 }

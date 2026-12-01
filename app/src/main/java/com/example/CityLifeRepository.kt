@@ -17,18 +17,66 @@ import kotlinx.coroutines.withContext
  * Never stores or checks any hardcoded default password.
  */
 object PasscodeSecurity {
+  private const val B64_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+
+  private fun encodeBase64(data: ByteArray): String {
+    val out = StringBuilder(((data.size + 2) / 3) * 4)
+    var i = 0
+    while (i < data.size) {
+      val b0 = data[i++].toInt() and 0xFF
+      val hasB1 = i < data.size
+      val b1 = if (hasB1) data[i++].toInt() and 0xFF else 0
+      val hasB2 = i < data.size
+      val b2 = if (hasB2) data[i++].toInt() and 0xFF else 0
+
+      out.append(B64_CHARS[b0 ushr 2])
+      out.append(B64_CHARS[((b0 and 0x03) shl 4) or (b1 ushr 4)])
+      out.append(if (hasB1) B64_CHARS[((b1 and 0x0F) shl 2) or (b2 ushr 6)] else '=')
+      out.append(if (hasB2) B64_CHARS[b2 and 0x3F] else '=')
+    }
+    return out.toString()
+  }
+
+  private fun decodeBase64(input: String): ByteArray {
+    val clean = input.trim().replace("\n", "").replace("\r", "")
+    if (clean.isEmpty() || clean.length % 4 != 0) return ByteArray(0)
+    val padding = when {
+      clean.endsWith("==") -> 2
+      clean.endsWith("=") -> 1
+      else -> 0
+    }
+    val out = ByteArray((clean.length / 4) * 3 - padding)
+    var outIdx = 0
+    var i = 0
+    while (i < clean.length) {
+      val c0 = B64_CHARS.indexOf(clean[i++])
+      val c1 = B64_CHARS.indexOf(clean[i++])
+      val ch2 = clean[i++]
+      val ch3 = clean[i++]
+      val c2 = if (ch2 == '=') 0 else B64_CHARS.indexOf(ch2)
+      val c3 = if (ch3 == '=') 0 else B64_CHARS.indexOf(ch3)
+      if (c0 < 0 || c1 < 0 || (ch2 != '=' && c2 < 0) || (ch3 != '=' && c3 < 0)) return ByteArray(0)
+
+      val triple = (c0 shl 18) or (c1 shl 12) or (c2 shl 6) or c3
+      if (outIdx < out.size) out[outIdx++] = ((triple ushr 16) and 0xFF).toByte()
+      if (outIdx < out.size) out[outIdx++] = ((triple ushr 8) and 0xFF).toByte()
+      if (outIdx < out.size) out[outIdx++] = (triple and 0xFF).toByte()
+    }
+    return out
+  }
+
   fun generateSaltBase64(): String {
     val bytes = ByteArray(16)
     SecureRandom().nextBytes(bytes)
-    return java.util.Base64.getEncoder().encodeToString(bytes)
+    return encodeBase64(bytes)
   }
 
   fun hashPasscode(passcode: String, saltBase64: String): String {
-    val salt = java.util.Base64.getDecoder().decode(saltBase64)
+    val salt = decodeBase64(saltBase64)
     val digest = MessageDigest.getInstance("SHA-256")
     digest.update(salt)
     digest.update(passcode.toByteArray(Charsets.UTF_8))
-    return java.util.Base64.getEncoder().encodeToString(digest.digest())
+    return encodeBase64(digest.digest())
   }
 
   fun verify(passcode: String, saltBase64: String, expectedHashBase64: String): Boolean {

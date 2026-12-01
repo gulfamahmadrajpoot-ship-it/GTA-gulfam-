@@ -291,3 +291,290 @@ test("Tampered future timestamps are rejected", async () => {
     })
   );
 });
+
+test("Public profiles: create/update own profile, query leaderboard, reject cross-user write", async () => {
+  const pA = playerDb(PLAYER_A_UID);
+  const pB = playerDb(PLAYER_B_UID);
+  const now = new Date(Date.now() - 1000);
+
+  await assertSucceeds(
+    pA.collection("publicProfiles").doc(PLAYER_A_UID).set({
+      userId: PLAYER_A_UID,
+      username: "Racer_A",
+      usernameLower: "racer_a",
+      displayName: "Alex",
+      characterId: "alex",
+      outfit: "streetwear",
+      skinHex: "#d8a482",
+      hairHex: "#1e1b18",
+      level: 4,
+      xp: 1650,
+      cash: 6400,
+      completedMissionsCount: 5,
+      racesWon: 2,
+      ownedVehicles: ["coupe", "superbike"],
+      online: true,
+      currentRoomId: "",
+      currentCityId: "original",
+      lastSeenAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Username search & leaderboard listing
+  await assertSucceeds(
+    pB.collection("publicProfiles").where("usernameLower", "==", "racer_a").get()
+  );
+  await assertSucceeds(
+    pB.collection("publicProfiles").orderBy("xp", "desc").limit(20).get()
+  );
+
+  // Cross-user tampering rejected
+  await assertFails(
+    pB.collection("publicProfiles").doc(PLAYER_A_UID).update({
+      xp: 999999,
+      updatedAt: now,
+    })
+  );
+});
+
+test("Friends system: send, accept, list own friendships, reject sender self-accept", async () => {
+  const pA = playerDb(PLAYER_A_UID);
+  const pB = playerDb(PLAYER_B_UID);
+  const edgeId = `${PLAYER_A_UID}_${PLAYER_B_UID}`;
+  const now = new Date(Date.now() - 1500);
+
+  await assertSucceeds(
+    pA.collection("friendRequests").doc(edgeId).set({
+      fromUid: PLAYER_A_UID,
+      toUid: PLAYER_B_UID,
+      fromUsername: "Racer_A",
+      toUsername: "Driver_B",
+      memberUids: [PLAYER_A_UID, PLAYER_B_UID],
+      status: "pending",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Sender cannot self-accept
+  await assertFails(
+    pA.collection("friendRequests").doc(edgeId).update({
+      status: "accepted",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Recipient can accept
+  await assertSucceeds(
+    pB.collection("friendRequests").doc(edgeId).update({
+      status: "accepted",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Both members can list via array-contains
+  await assertSucceeds(
+    pB.collection("friendRequests").where("memberUids", "array-contains", PLAYER_B_UID).get()
+  );
+});
+
+test("Multiplayer rooms: two accounts join room, sync movement/vehicle, anti-cheat bounds, chat, co-op mission & owner ban", async () => {
+  const pA = playerDb(PLAYER_A_UID);
+  const pB = playerDb(PLAYER_B_UID);
+  const roomId = "room_metro_01";
+  const now = new Date(Date.now() - 2000);
+
+  // Player A creates a room (max 16 players)
+  await assertSucceeds(
+    pA.collection("rooms").doc(roomId).set({
+      roomCode: "CITY88",
+      name: "Metro Cruise",
+      ownerUid: PLAYER_A_UID,
+      ownerUsername: "Racer_A",
+      cityId: "original",
+      isPublic: true,
+      maxPlayers: 16,
+      memberUids: [PLAYER_A_UID],
+      bannedUids: [],
+      status: "open",
+      coopMissionJson: "",
+      raceStateJson: "",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Player B joins room
+  await assertSucceeds(
+    pB.collection("rooms").doc(roomId).update({
+      memberUids: [PLAYER_A_UID, PLAYER_B_UID],
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Both players publish movement & vehicle state
+  await assertSucceeds(
+    pA.collection("rooms").doc(roomId).collection("players").doc(PLAYER_A_UID).set({
+      userId: PLAYER_A_UID,
+      username: "Racer_A",
+      x: 1120.5,
+      y: 0.0,
+      z: 1540.0,
+      angle: 1.57,
+      vx: 120.0,
+      vz: 0.0,
+      moveSpeedRatio: 0.9,
+      crouching: false,
+      isJumping: false,
+      isSwimming: false,
+      inVehicle: true,
+      vehicleKind: "coupe",
+      vehicleColor: "#cbd5e1",
+      vehicleSpeed: 310.0,
+      health: 100,
+      characterId: "alex",
+      outfit: "streetwear",
+      skinHex: "#d8a482",
+      hairHex: "#1e1b18",
+      raceCheckpoint: 2,
+      raceFinishedMs: 0,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  await assertSucceeds(
+    pB.collection("rooms").doc(roomId).collection("players").doc(PLAYER_B_UID).set({
+      userId: PLAYER_B_UID,
+      username: "Driver_B",
+      x: 1140.0,
+      y: 0.0,
+      z: 1555.0,
+      angle: 0.4,
+      vx: 35.0,
+      vz: 40.0,
+      moveSpeedRatio: 0.75,
+      crouching: false,
+      isJumping: false,
+      isSwimming: false,
+      inVehicle: false,
+      vehicleKind: "",
+      vehicleColor: "",
+      vehicleSpeed: 0.0,
+      health: 100,
+      characterId: "zara",
+      outfit: "racer",
+      skinHex: "#f1c27d",
+      hairHex: "#451a03",
+      raceCheckpoint: 1,
+      raceFinishedMs: 0,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Anti-cheat: reject absurd out-of-world teleport / speed hacks
+  await assertFails(
+    pB.collection("rooms").doc(roomId).collection("players").doc(PLAYER_B_UID).update({
+      x: 999999.0,
+      vehicleSpeed: 5000.0,
+      updatedAt: new Date(Date.now() - 300),
+    })
+  );
+
+  // Player B cannot overwrite Player A's state
+  await assertFails(
+    pB.collection("rooms").doc(roomId).collection("players").doc(PLAYER_A_UID).update({
+      health: 0,
+      updatedAt: new Date(Date.now() - 300),
+    })
+  );
+
+  // Co-op mission update allowed by member
+  await assertSucceeds(
+    pB.collection("rooms").doc(roomId).update({
+      coopMissionJson: "{\"missionId\":\"coop_convoy\",\"progress\":2,\"targetCount\":4}",
+      updatedAt: new Date(Date.now() - 250),
+    })
+  );
+
+  // Chat messages: valid allowed, oversized >200 chars rejected, update rejected
+  await assertSucceeds(
+    pB.collection("rooms").doc(roomId).collection("messages").doc("msg_1").set({
+      senderUid: PLAYER_B_UID,
+      senderUsername: "Driver_B",
+      text: "Meet at Downtown Plaza!",
+      msgType: "chat",
+      createdAt: new Date(Date.now() - 200),
+    })
+  );
+  await assertFails(
+    pB.collection("rooms").doc(roomId).collection("messages").doc("msg_spam").set({
+      senderUid: PLAYER_B_UID,
+      senderUsername: "Driver_B",
+      text: "x".repeat(205),
+      msgType: "chat",
+      createdAt: new Date(Date.now() - 200),
+    })
+  );
+  await assertFails(
+    pB.collection("rooms").doc(roomId).collection("messages").doc("msg_1").update({
+      text: "edited",
+    })
+  );
+
+  // Room owner bans Player B; Player B cannot rejoin
+  await assertSucceeds(
+    pA.collection("rooms").doc(roomId).update({
+      memberUids: [PLAYER_A_UID],
+      bannedUids: [PLAYER_B_UID],
+      updatedAt: new Date(Date.now() - 100),
+    })
+  );
+  await assertFails(
+    pB.collection("rooms").doc(roomId).update({
+      memberUids: [PLAYER_A_UID, PLAYER_B_UID],
+      updatedAt: new Date(Date.now() - 50),
+    })
+  );
+});
+
+test("Room invites and abuse reports enforce privacy and admin moderation", async () => {
+  const pA = playerDb(PLAYER_A_UID);
+  const pB = playerDb(PLAYER_B_UID);
+  const admin = ownerDb();
+  const now = new Date(Date.now() - 500);
+
+  await assertSucceeds(
+    pA.collection("roomInvites").doc("inv_1").set({
+      fromUid: PLAYER_A_UID,
+      fromUsername: "Racer_A",
+      toUid: PLAYER_B_UID,
+      roomId: "room_metro_01",
+      roomName: "Metro Cruise",
+      roomCode: "CITY88",
+      inviteType: "mission",
+      missionTitle: "Syndicate Convoy",
+      status: "pending",
+      createdAt: now,
+    })
+  );
+  await assertSucceeds(
+    pB.collection("roomInvites").doc("inv_1").update({ status: "accepted" })
+  );
+
+  // Player submits report, cannot list reports, only admin can read reports
+  await assertSucceeds(
+    pA.collection("reports").doc("rep_1").set({
+      reporterUid: PLAYER_A_UID,
+      reportedUid: PLAYER_B_UID,
+      reportedUsername: "Driver_B",
+      roomId: "room_metro_01",
+      reason: "Chat spam and reckless ramming",
+      status: "open",
+      createdAt: now,
+    })
+  );
+  await assertFails(pA.collection("reports").get());
+  await assertSucceeds(admin.collection("reports").get());
+});
+

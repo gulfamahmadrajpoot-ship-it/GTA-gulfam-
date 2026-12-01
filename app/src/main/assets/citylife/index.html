@@ -20,6 +20,9 @@
       <div class="reticle-dot"></div>
     </div>
 
+    <!-- Floating Nameplates Layer for Remote Multiplayer Players -->
+    <div id="remoteNameplatesLayer" aria-hidden="true"></div>
+
     <!-- Compact Landscape Top GTA HUD -->
     <div id="hudTop">
       <!-- Top Left: Player Card + Quick GTA Mode/Menu Strip -->
@@ -51,7 +54,7 @@
           </div>
         </div>
 
-        <!-- GTA Quick Navigation Dock (Story, Free, Missions, Garage, Character, Inventory) -->
+        <!-- GTA Quick Navigation Dock (Story, Free, Missions, Garage, Character, Inventory, Online, Chat) -->
         <div class="hud-menu-dock editable-hud" data-ctrl-id="hudMenu" id="hudMenuDock">
           <button class="hud-nav-pill pill-story" id="btnHudStory" title="Story Mode">STORY</button>
           <button class="hud-nav-pill pill-free" id="btnHudFree" title="Free Mode">FREE</button>
@@ -59,6 +62,11 @@
           <button class="hud-nav-pill" id="btnHudGarage" title="Garage">GARAGE</button>
           <button class="hud-nav-pill" id="btnStudio" title="Character">CHAR</button>
           <button class="hud-nav-pill" id="btnHudInventory" title="Inventory">BAG</button>
+          <button class="hud-nav-pill pill-online" id="btnHudMultiplayer" title="Online Multiplayer">
+            <span class="mp-conn-dot offline" id="mpConnDot"></span>
+            <span id="mpBtnText">ONLINE</span>
+          </button>
+          <button class="hud-nav-pill pill-chat hidden" id="btnHudChatQuick" title="Room Chat">CHAT</button>
         </div>
       </div>
 
@@ -90,6 +98,17 @@
         <button class="interact-pill hidden" id="btnInteract">
           <span class="interact-badge" id="interactBadge">INTERACT</span>
           <span class="interact-label" id="interactLabel">Open Apex Auto Garage</span>
+        </button>
+
+        <div class="mp-overlay-banner hidden" id="mpOverlayBanner">
+          <div class="mp-overlay-top" id="mpOverlayTitle">ONLINE ROOM</div>
+          <div class="mp-overlay-sub hidden" id="mpOverlaySub">Co-op objective</div>
+          <div class="mp-chat-ticker hidden" id="mpChatTicker"></div>
+        </div>
+
+        <button class="mp-player-interact hidden" id="btnMpPlayerInteract">
+          <span class="mp-player-badge">PLAYER</span>
+          <span id="mpPlayerInteractLabel">Inspect Player</span>
         </button>
       </div>
 

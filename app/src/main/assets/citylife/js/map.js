@@ -435,6 +435,23 @@ window.CityMap = (function () {
       ctx.strokeStyle = "#ffffff";
       ctx.lineWidth = 2;
       ctx.stroke();
+
+      if (typeof Entities.getRemotePlayers === "function") {
+        Entities.getRemotePlayers().forEach((rp) => {
+          const rLl = window.CityRealCities.worldToLatLng(activeCity, rp.currX, rp.currZ);
+          const { px: rpx, py: rpy } = latLngToPx(rLl.lat, rLl.lng);
+          ctx.fillStyle = "#38bdf8";
+          ctx.beginPath();
+          ctx.arc(rpx, rpy, 6, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+          ctx.fillStyle = "#e0f2fe";
+          ctx.font = "bold 10px sans-serif";
+          ctx.fillText(rp.username || "Player", rpx + 8, rpy + 3);
+        });
+      }
     }
 
     // Mandatory OpenStreetMap Attribution
@@ -580,6 +597,24 @@ window.CityMap = (function () {
       ctx.arc(navTarget.x * scale, navTarget.z * scale, isMinimap ? 5.5 : 8.5, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
+    }
+
+    // Online Remote Players
+    if (typeof Entities.getRemotePlayers === "function") {
+      Entities.getRemotePlayers().forEach((rp) => {
+        ctx.fillStyle = "#38bdf8";
+        ctx.beginPath();
+        ctx.arc(rp.currX * scale, rp.currZ * scale, isMinimap ? 3.5 : 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+        if (!isMinimap) {
+          ctx.fillStyle = "#bae6fd";
+          ctx.font = "bold 10px sans-serif";
+          ctx.fillText(rp.username || "Player", rp.currX * scale + 8, rp.currZ * scale + 3);
+        }
+      });
     }
 
     // Player Arrow

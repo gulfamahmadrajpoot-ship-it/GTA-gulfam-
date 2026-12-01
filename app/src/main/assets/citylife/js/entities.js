@@ -110,6 +110,7 @@ window.CityEntities = (function () {
   const projectiles = [];
   const combatSparks = [];
   const roadblocks = [];
+  const remotePlayers = [];
   let nextVehId = 1;
 
   function createVehicle(kind, x, z, angle, color, isTraffic = false) {
@@ -1451,6 +1452,44 @@ window.CityEntities = (function () {
       });
     }
 
+    // Remote Online Players (real-time multiplayer)
+    for (let i = 0; i < remotePlayers.length; i++) {
+      const rp = remotePlayers[i];
+      if (Math.hypot(rp.currX - camPos[0], rp.currZ - camPos[2]) > drawDist * 1.4) continue;
+      if (rp.inVehicle && rp.vehicleKind) {
+        const spec = VEHICLE_SPECS[rp.vehicleKind] || VEHICLE_SPECS.coupe;
+        drawVehicle(GL, Textures, {
+          kind: rp.vehicleKind,
+          kindType: spec.kindType,
+          isMoto: spec.kindType === "moto",
+          isBoat: spec.kindType === "boat",
+          isHeli: spec.kindType === "heli",
+          x: rp.currX,
+          y: rp.currY,
+          z: rp.currZ,
+          angle: rp.currAngle,
+          speed: rp.vehicleSpeed || 0,
+          wheelSpin: rp.wheelSpin || 0,
+          rotorSpin: timeSec * 18,
+          leanAngle: 0,
+          color: rp.vehicleColor || spec.defaultColor,
+          hp: rp.health || 100,
+          braking: false,
+          sirenActive: false,
+        }, atmo, timeSec);
+        GL.draw("cylinder", rp.currX, rp.currY + 0.4, rp.currZ, 0, 0, 0, 28, 0.4, 28, [0.22, 0.74, 0.97, 0.38], null, 1, 1, [0.1, 0.55, 0.85], true);
+      } else {
+        drawHuman(GL, Textures, {
+          x: rp.currX, y: rp.currY, z: rp.currZ, angle: rp.currAngle, phase: rp.walkPhase || 0,
+          speedRatio: rp.moveSpeedRatio || 0, jumpY: 0, attackTimer: 0, comboStep: 0,
+          outfitId: rp.outfit || "streetwear", skinHex: rp.skinHex || "#d8a482", hairHex: rp.hairHex || "#1e1b18",
+          isPlayer: true, characterId: rp.characterId || "alex",
+          seatedMoto: false, swimming: !!rp.isSwimming, crouching: !!rp.crouching, weaponId: "fists",
+        });
+        GL.draw("cylinder", rp.currX, rp.currY + 0.35, rp.currZ, 0, 0, 0, 14, 0.35, 14, [0.06, 0.72, 0.51, 0.45], null, 1, 1, [0.05, 0.65, 0.45], true);
+      }
+    }
+
     // Bullet / Pulse Projectiles
     for (let i = 0; i < projectiles.length; i++) {
       const pr = projectiles[i];
@@ -1460,6 +1499,105 @@ window.CityEntities = (function () {
     for (let i = 0; i < combatSparks.length; i++) {
       const s = combatSparks[i];
       GL.draw("sphere", s.x, s.y, s.z, 0, 0, 0, 8, 8, 8, [1, 0.72, 0.2, 0.85], null, 1, 1, [1, 0.6, 0.1], true);
+    }
+  }
+
+  function setRemotePlayers(list) {
+    const incomingList = Array.isArray(list) ? list : [];
+    const byId = new Map(remotePlayers.map((r) => [r.userId, r]));
+    const next = [];
+    for (let i = 0; i < incomingList.length; i++) {
+      const item = incomingList[i];
+      if (!item || !item.userId) continue;
+      const prev = byId.get(item.userId);
+      if (prev) {
+        prev.username = item.username || prev.username;
+        prev.targetX = Number(item.x) || 0;
+        prev.targetY = Number(item.y) || 0;
+        prev.targetZ = Number(item.z) || 0;
+        prev.targetAngle = Number(item.angle) || 0;
+        prev.vx = Number(item.vx) || 0;
+        prev.vz = Number(item.vz) || 0;
+        prev.moveSpeedRatio = Number(item.moveSpeedRatio) || 0;
+        prev.crouching = !!item.crouching;
+        prev.isJumping = !!item.isJumping;
+        prev.isSwimming = !!item.isSwimming;
+        prev.inVehicle = !!item.inVehicle;
+        prev.vehicleKind = item.vehicleKind || "";
+        prev.vehicleColor = item.vehicleColor || "#cbd5e1";
+        prev.vehicleSpeed = Number(item.vehicleSpeed) || 0;
+        prev.health = Number(item.health) || 100;
+        prev.characterId = item.characterId || "alex";
+        prev.outfit = item.outfit || "streetwear";
+        prev.skinHex = item.skinHex || "#d8a482";
+        prev.hairHex = item.hairHex || "#1e1b18";
+        prev.lastNetAt = performance.now();
+        if (Math.hypot(prev.targetX - prev.currX, prev.targetZ - prev.currZ) > 220) {
+          prev.currX = prev.targetX;
+          prev.currY = prev.targetY;
+          prev.currZ = prev.targetZ;
+          prev.currAngle = prev.targetAngle;
+        }
+        next.push(prev);
+      } else {
+        next.push({
+          userId: item.userId,
+          username: item.username || "Player",
+          currX: Number(item.x) || 0,
+          currY: Number(item.y) || 0,
+          currZ: Number(item.z) || 0,
+          targetX: Number(item.x) || 0,
+          targetY: Number(item.y) || 0,
+          targetZ: Number(item.z) || 0,
+          currAngle: Number(item.angle) || 0,
+          targetAngle: Number(item.angle) || 0,
+          vx: Number(item.vx) || 0,
+          vz: Number(item.vz) || 0,
+          moveSpeedRatio: Number(item.moveSpeedRatio) || 0,
+          crouching: !!item.crouching,
+          isJumping: !!item.isJumping,
+          isSwimming: !!item.isSwimming,
+          inVehicle: !!item.inVehicle,
+          vehicleKind: item.vehicleKind || "",
+          vehicleColor: item.vehicleColor || "#cbd5e1",
+          vehicleSpeed: Number(item.vehicleSpeed) || 0,
+          health: Number(item.health) || 100,
+          characterId: item.characterId || "alex",
+          outfit: item.outfit || "streetwear",
+          skinHex: item.skinHex || "#d8a482",
+          hairHex: item.hairHex || "#1e1b18",
+          walkPhase: 0,
+          wheelSpin: 0,
+          lastNetAt: performance.now(),
+        });
+      }
+    }
+    remotePlayers.length = 0;
+    for (let i = 0; i < next.length; i++) remotePlayers.push(next[i]);
+  }
+
+  function updateRemotePlayers(dt) {
+    const smooth = Math.min(1, dt * 11.5);
+    const now = performance.now();
+    for (let i = 0; i < remotePlayers.length; i++) {
+      const rp = remotePlayers[i];
+      if (now - rp.lastNetAt < 650) {
+        rp.targetX += rp.vx * dt * 0.45;
+        rp.targetZ += rp.vz * dt * 0.45;
+      }
+      rp.currX += (rp.targetX - rp.currX) * smooth;
+      rp.currY += (rp.targetY - rp.currY) * smooth;
+      rp.currZ += (rp.targetZ - rp.currZ) * smooth;
+      let diff = rp.targetAngle - rp.currAngle;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      rp.currAngle += diff * smooth;
+      if (rp.moveSpeedRatio > 0.05 && !rp.inVehicle) {
+        rp.walkPhase += dt * (7 + rp.moveSpeedRatio * 5);
+      }
+      if (rp.inVehicle) {
+        rp.wheelSpin += (rp.vehicleSpeed || 0) * dt * 0.08;
+      }
     }
   }
 
@@ -1490,6 +1628,9 @@ window.CityEntities = (function () {
     updateProjectiles,
     updateTrafficAndPolice,
     updatePedestrians,
+    setRemotePlayers,
+    updateRemotePlayers,
+    getRemotePlayers: () => remotePlayers,
     renderAll,
     addWanted,
   };

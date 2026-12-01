@@ -168,6 +168,26 @@
   let lastSaveTs = 0;
   let gpsRefreshAccum = 0;
 
+  let mpState = {
+    active: false,
+    roomId: "",
+    roomName: "",
+    cityId: "original",
+    connStatus: "offline",
+    playerCount: 0,
+    chatTicker: "",
+  };
+  let mpRace = null;
+  let mpCoop = null;
+  let lastMpSyncMs = 0;
+  let lastSyncedX = 0;
+  let lastSyncedZ = 0;
+  let lastSyncedAngle = 0;
+  let lastSyncedVeh = false;
+  let lastCoopContribMs = 0;
+  let nearbyRemotePlayer = null;
+  const nameplatePool = [];
+
   function callAndroid(method, ...args) {
     if (window.AndroidBridge && typeof window.AndroidBridge[method] === "function") {
       try {
@@ -1060,6 +1080,80 @@
     getSnapshot() {
       return JSON.stringify(buildStatePayload());
     },
+    setMultiplayerState(active, roomJson, remotePlayersJson, connStatus, chatTicker) {
+      mpState.active = !!active;
+      mpState.connStatus = connStatus || (active ? "online" : "offline");
+      mpState.chatTicker = chatTicker || "";
+      try {
+        const rm = roomJson ? (typeof roomJson === "string" ? JSON.parse(roomJson) : roomJson) : null;
+        mpState.roomId = rm ? (rm.roomId || "") : "";
+        mpState.roomName = rm ? (rm.name || "City Room") : "";
+        mpState.cityId = rm ? (rm.cityId || "original") : "original";
+        mpState.playerCount = rm ? (Number(rm.playerCount) || 1) : 0;
+        if (mpState.active && rm && rm.cityId) {
+          const curCity = World.getActiveCity();
+          if (!curCity || curCity.id !== rm.cityId) {
+            const prof = RealCities.get(rm.cityId);
+            if (prof && prof.playable3d) {
+              World.loadCityProfile(prof);
+              CityMap.view.selectedCityId = prof.id;
+              CityMap.view.mode = prof.mode;
+              Entities.spawnInitialPopulation(World);
+            }
+          }
+        }
+      } catch (e) { console.warn("mp roomJson error", e); }
+
+      try {
+        const list = remotePlayersJson ? (typeof remotePlayersJson === "string" ? JSON.parse(remotePlayersJson) : remotePlayersJson) : [];
+        Entities.setRemotePlayers(Array.isArray(list) ? list : []);
+      } catch (e) { console.warn("mp remotePlayers error", e); }
+
+      if (!mpState.active) {
+        Entities.setRemotePlayers([]);
+        mpCoop = null;
+        mpRace = null;
+        updateRemoteNameplates();
+      }
+      updateMultiplayerHudUi();
+    },
+    syncCoopMission(coopJson) {
+      try {
+        mpCoop = coopJson ? (typeof coopJson === "string" ? JSON.parse(coopJson) : coopJson) : null;
+      } catch (e) { mpCoop = null; }
+      updateMultiplayerHudUi();
+    },
+    startMultiplayerRace(raceJson) {
+      try {
+        const parsed = raceJson ? (typeof raceJson === "string" ? JSON.parse(raceJson) : raceJson) : null;
+        if (!parsed || !parsed.raceId || parsed.status === "idle" || parsed.status === "cancelled") {
+          mpRace = null;
+        } else {
+          const prevId = mpRace ? mpRace.raceId : "";
+          const prevIdx = mpRace ? (mpRace.nextCheckpointIdx || 0) : 0;
+          mpRace = {
+            ...parsed,
+            nextCheckpointIdx: prevId === parsed.raceId ? prevIdx : 0,
+            localStartMs: prevId === parsed.raceId && mpRace.localStartMs ? mpRace.localStartMs : Date.now(),
+            finishedSent: prevId === parsed.raceId ? !!mpRace.finishedSent : false,
+          };
+        }
+      } catch (e) { mpRace = null; }
+      updateMultiplayerHudUi();
+    },
+    applyMultiplayerToast(msg) {
+      if (msg) showToast(String(msg));
+    },
+    grantMultiplayerReward(cash, xp, label) {
+      const c = Math.max(0, Math.round(Number(cash) || 0));
+      const x = Math.max(0, Math.round(Number(xp) || 0));
+      Entities.player.cash += c;
+      Entities.player.xp += x;
+      Audio.playCash();
+      if (label) showToast(`${String(label).toUpperCase()} +$${c} +${x} XP`);
+      saveState();
+      syncAndroidSnapshot();
+    },
   };
 
   function setupControls() {
@@ -1236,6 +1330,16 @@
     document.getElementById("btnStudio").addEventListener("click", () => { if (!editorActive) callAndroid("openStudioSheet", "character", JSON.stringify(buildStatePayload())); });
     document.getElementById("btnProfile").addEventListener("click", () => { if (!editorActive) callAndroid("openStudioSheet", "character", JSON.stringify(buildStatePayload())); });
     document.getElementById("btnHudInventory").addEventListener("click", () => { if (!editorActive) callAndroid("openStudioSheet", "inventory", JSON.stringify(buildStatePayload())); });
+    document.getElementById("btnHudMultiplayer").addEventListener("click", () => { if (!editorActive) callAndroid("openStudioSheet", "multiplayer", JSON.stringify(buildStatePayload())); });
+    document.getElementById("btnHudChatQuick").addEventListener("click", () => { if (!editorActive) callAndroid("openStudioSheet", "multiplayer_chat", JSON.stringify(buildStatePayload())); });
+    document.getElementById("btnMpPlayerInteract").addEventListener("click", () => {
+      if (!editorActive && nearbyRemotePlayer) {
+        callAndroid("onRemotePlayerInteract", nearbyRemotePlayer.userId);
+      }
+    });
+    document.getElementById("mpOverlayBanner").addEventListener("click", () => {
+      if (!editorActive) callAndroid("openStudioSheet", "multiplayer", JSON.stringify(buildStatePayload()));
+    });
 
     document.getElementById("btnMapQuick").addEventListener("click", () => { if (!editorActive) openFullMap(); });
     document.getElementById("btnExpandMap").addEventListener("click", () => { if (!editorActive) openFullMap(); });
@@ -1899,6 +2003,229 @@
         GL.draw("cylinder", poi.x, 18, poi.z, 0, simTime * 2, 0, 10, 36, 10, [rgb[0], rgb[1], rgb[2], 0.4], null, 1, 1, rgb, true);
       }
     });
+
+    if (mpState.active && mpCoop && mpCoop.status === "active" && typeof mpCoop.targetX === "number") {
+      GL.draw("cylinder", mpCoop.targetX, 55, mpCoop.targetZ, 0, simTime * 2.5, 0, 28, 110, 28, [0.06, 0.72, 0.51, 0.36], null, 1, 1, [0.06, 0.72, 0.51], true);
+      GL.draw("cylinder", mpCoop.targetX, 2.5, mpCoop.targetZ, 0, 0, 0, 42, 3, 42, [0.22, 0.74, 0.97, 0.45], null, 1, 1, [0.22, 0.74, 0.97], true);
+    }
+
+    if (mpState.active && mpRace && mpRace.status === "active" && Array.isArray(mpRace.checkpoints)) {
+      const idx = mpRace.nextCheckpointIdx || 0;
+      const cp = mpRace.checkpoints[idx];
+      if (cp) {
+        const isFinal = idx >= mpRace.checkpoints.length - 1;
+        const rCol = isFinal ? [0.96, 0.65, 0.1] : [0.22, 0.74, 0.97];
+        GL.draw("cylinder", cp.x, 42, cp.z, 0, simTime * 3, 0, 34, 84, 34, [rCol[0], rCol[1], rCol[2], 0.38], null, 1, 1, rCol, true);
+      }
+    }
+  }
+
+  function projectWorldToScreen(wx, wy, wz) {
+    const vx = viewMat[0] * wx + viewMat[4] * wy + viewMat[8] * wz + viewMat[12];
+    const vy = viewMat[1] * wx + viewMat[5] * wy + viewMat[9] * wz + viewMat[13];
+    const vz = viewMat[2] * wx + viewMat[6] * wy + viewMat[10] * wz + viewMat[14];
+    const vw = viewMat[3] * wx + viewMat[7] * wy + viewMat[11] * wz + viewMat[15];
+
+    const cx = projMat[0] * vx + projMat[4] * vy + projMat[8] * vz + projMat[12] * vw;
+    const cy = projMat[1] * vx + projMat[5] * vy + projMat[9] * vz + projMat[13] * vw;
+    const cw = projMat[3] * vx + projMat[7] * vy + projMat[11] * vz + projMat[15] * vw;
+    if (cw <= 0.1) return null;
+
+    const ndcX = cx / cw;
+    const ndcY = cy / cw;
+    if (Math.abs(ndcX) > 1.08 || Math.abs(ndcY) > 1.08) return null;
+    return {
+      x: (ndcX * 0.5 + 0.5) * window.innerWidth,
+      y: (-ndcY * 0.5 + 0.5) * window.innerHeight,
+    };
+  }
+
+  function updateRemoteNameplates() {
+    const layer = document.getElementById("remoteNameplatesLayer");
+    if (!layer) return;
+    const list = Entities.getRemotePlayers();
+    const activeCount = mpState.active ? list.length : 0;
+
+    while (nameplatePool.length < activeCount) {
+      const el = document.createElement("div");
+      el.className = "remote-nameplate hidden";
+      el.innerHTML = '<span class="rp-dot"></span><span class="rp-txt"></span>';
+      layer.appendChild(el);
+      nameplatePool.push(el);
+    }
+
+    for (let i = 0; i < nameplatePool.length; i++) {
+      const el = nameplatePool[i];
+      if (i >= activeCount) {
+        el.classList.add("hidden");
+        continue;
+      }
+      const rp = list[i];
+      const dist = Math.hypot(rp.currX - camera.pos[0], rp.currZ - camera.pos[2]);
+      if (dist > 950) {
+        el.classList.add("hidden");
+        continue;
+      }
+      const headY = (rp.currY || 0) + (rp.inVehicle ? 26 : 22);
+      const pt = projectWorldToScreen(rp.currX, headY, rp.currZ);
+      if (!pt) {
+        el.classList.add("hidden");
+        continue;
+      }
+      el.classList.remove("hidden");
+      el.style.left = `${Math.round(pt.x)}px`;
+      el.style.top = `${Math.round(pt.y)}px`;
+      const vehTag = rp.inVehicle && rp.vehicleKind ? ` · ${rp.vehicleKind.toUpperCase()}` : "";
+      el.querySelector(".rp-txt").textContent = `${rp.username}${vehTag}`;
+    }
+  }
+
+  function updateMultiplayerHudUi() {
+    const dot = document.getElementById("mpConnDot");
+    const btnText = document.getElementById("mpBtnText");
+    const chatBtn = document.getElementById("btnHudChatQuick");
+    const banner = document.getElementById("mpOverlayBanner");
+    const titleEl = document.getElementById("mpOverlayTitle");
+    const subEl = document.getElementById("mpOverlaySub");
+    const tickerEl = document.getElementById("mpChatTicker");
+
+    if (dot) dot.className = `mp-conn-dot ${mpState.connStatus || "offline"}`;
+    if (btnText) {
+      btnText.textContent = mpState.active ? `ONLINE (${mpState.playerCount || 1})` : "ONLINE";
+    }
+    if (chatBtn) chatBtn.classList.toggle("hidden", !mpState.active);
+
+    if (!banner) return;
+    if (!mpState.active) {
+      banner.classList.add("hidden");
+      return;
+    }
+
+    banner.classList.remove("hidden");
+    titleEl.textContent = `${(mpState.roomName || "CITY ROOM").toUpperCase()} · ${mpState.playerCount || 1} PLAYERS`;
+
+    if (mpRace && (mpRace.status === "countdown" || mpRace.status === "active")) {
+      const totalCp = Array.isArray(mpRace.checkpoints) ? mpRace.checkpoints.length : 4;
+      const doneCp = Math.min(totalCp, mpRace.nextCheckpointIdx || 0);
+      subEl.classList.remove("hidden");
+      subEl.textContent = mpRace.status === "countdown"
+        ? `RACE STARTING: ${mpRace.title || "Street Sprint"} · GET READY`
+        : mpRace.finishedSent
+          ? `RACE FINISHED · WAITING FOR STANDINGS`
+          : `RACE: ${mpRace.title || "Circuit"} · Gate ${doneCp + 1}/${totalCp}`;
+    } else if (mpCoop && mpCoop.status === "active") {
+      subEl.classList.remove("hidden");
+      subEl.textContent = `CO-OP: ${mpCoop.title} (${mpCoop.currentCount || 0}/${mpCoop.targetCount || 1})`;
+    } else {
+      subEl.classList.add("hidden");
+    }
+
+    if (mpState.chatTicker) {
+      tickerEl.classList.remove("hidden");
+      tickerEl.textContent = mpState.chatTicker;
+    } else {
+      tickerEl.classList.add("hidden");
+    }
+  }
+
+  function updateMultiplayerGameplay() {
+    if (!mpState.active) {
+      document.getElementById("btnMpPlayerInteract").classList.add("hidden");
+      nearbyRemotePlayer = null;
+      return;
+    }
+
+    const p = Entities.player;
+    const nowMs = Date.now();
+
+    // Nearby player detection (walk/drive up & tap to inspect/invite/add friend)
+    const list = Entities.getRemotePlayers();
+    let best = null;
+    let bestD = 78;
+    for (let i = 0; i < list.length; i++) {
+      const rp = list[i];
+      const d = Math.hypot(rp.currX - p.x, rp.currZ - p.z);
+      if (d < bestD) {
+        bestD = d;
+        best = rp;
+      }
+    }
+    nearbyRemotePlayer = best;
+    const interactBtn = document.getElementById("btnMpPlayerInteract");
+    if (best) {
+      interactBtn.classList.remove("hidden");
+      document.getElementById("mpPlayerInteractLabel").textContent = `${best.username} · Interact`;
+    } else {
+      interactBtn.classList.add("hidden");
+    }
+
+    // Multiplayer Race checkpoint tracking
+    if (mpRace && mpRace.status === "active" && !mpRace.finishedSent && Array.isArray(mpRace.checkpoints)) {
+      const idx = mpRace.nextCheckpointIdx || 0;
+      const cp = mpRace.checkpoints[idx];
+      if (cp && Math.hypot(cp.x - p.x, cp.z - p.z) < 52) {
+        Audio.playCash();
+        const nextIdx = idx + 1;
+        mpRace.nextCheckpointIdx = nextIdx;
+        if (nextIdx >= mpRace.checkpoints.length) {
+          mpRace.finishedSent = true;
+          const elapsed = Math.max(1000, nowMs - (mpRace.localStartMs || nowMs));
+          showToast("RACE FINISHED!");
+          callAndroid("onRaceProgress", mpRace.raceId, nextIdx, elapsed);
+        } else {
+          showToast(`CHECKPOINT ${nextIdx}/${mpRace.checkpoints.length}`);
+          callAndroid("onRaceProgress", mpRace.raceId, nextIdx, 0);
+        }
+        updateMultiplayerHudUi();
+      }
+    }
+
+    // Co-op shared mission zone progress contribution
+    if (mpCoop && mpCoop.status === "active" && typeof mpCoop.targetX === "number") {
+      if (Math.hypot(mpCoop.targetX - p.x, mpCoop.targetZ - p.z) < 62 && nowMs - lastCoopContribMs > 1800) {
+        lastCoopContribMs = nowMs;
+        callAndroid("onCoopContribution", mpCoop.missionId, 1);
+      }
+    }
+
+    // Throttled player movement & vehicle state sync to Android -> Firestore
+    const moved = Math.hypot(p.x - lastSyncedX, p.z - lastSyncedZ);
+    const angleDelta = Math.abs(p.angle - lastSyncedAngle);
+    const vehChanged = !!p.vehicle !== lastSyncedVeh;
+    const interval = (moved > 1.5 || angleDelta > 0.08 || vehChanged) ? 160 : 1500;
+    if (nowMs - lastMpSyncMs >= interval) {
+      lastMpSyncMs = nowMs;
+      lastSyncedX = p.x;
+      lastSyncedZ = p.z;
+      lastSyncedAngle = p.angle;
+      lastSyncedVeh = !!p.vehicle;
+      const spd = p.vehicle ? p.vehicle.speed : p.moveSpeedRatio * 140;
+      const vx = Math.sin(p.angle) * spd;
+      const vz = Math.cos(p.angle) * spd;
+      const payload = {
+        x: Math.round(p.x * 10) / 10,
+        y: Math.round((p.vehicle ? p.vehicle.y : p.y) * 10) / 10,
+        z: Math.round(p.z * 10) / 10,
+        angle: Math.round(p.angle * 1000) / 1000,
+        vx: Math.round(vx * 10) / 10,
+        vz: Math.round(vz * 10) / 10,
+        moveSpeedRatio: Math.round(p.moveSpeedRatio * 100) / 100,
+        crouching: !!p.crouching,
+        isJumping: !!p.isJumping,
+        isSwimming: !!p.isSwimming,
+        inVehicle: !!p.vehicle,
+        vehicleKind: p.vehicle ? p.vehicle.kind : "",
+        vehicleColor: p.vehicle ? (p.vehicle.color || "#cbd5e1") : "",
+        vehicleSpeed: p.vehicle ? Math.round(p.vehicle.speed) : 0,
+        health: Math.round(p.health),
+        characterId: p.characterId || "alex",
+        outfit: p.outfit || "streetwear",
+        skinHex: p.skinHex || "#d8a482",
+        hairHex: p.hairHex || "#1e1b18",
+        raceCheckpoint: mpRace ? (mpRace.nextCheckpointIdx || 0) : 0,
+      };
+      callAndroid("onPlayerFrameState", JSON.stringify(payload));
+    }
   }
 
   function frame(ts) {
@@ -1914,7 +2241,9 @@
       Entities.updateProjectiles(dt, World, Audio, showToast);
       Entities.updateTrafficAndPolice(dt, World, Audio, showToast, onPlayerBusted);
       Entities.updatePedestrians(dt, World, showToast);
+      Entities.updateRemotePlayers(dt);
       updateMissionAndInteract(dt);
+      updateMultiplayerGameplay();
 
       if (Entities.player.health <= 0) {
         Entities.player.health = 100;
@@ -1936,6 +2265,7 @@
     World.renderWorld(GL, Textures, camera.pos, simTime, atmo, settings.graphicsQuality);
     render3DNavigationMarkers();
     Entities.renderAll(GL, Textures, atmo, simTime, camera.pos, settings.graphicsQuality);
+    updateRemoteNameplates();
 
     updateHUD();
     CityMap.renderMapCanvas(mctx, 108, 108, World, Entities, Missions.getActive(), simTime, true);

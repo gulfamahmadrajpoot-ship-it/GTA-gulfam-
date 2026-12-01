@@ -6,7 +6,9 @@ import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.NoCredentialException
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
@@ -48,8 +50,10 @@ class OwnerFirebaseRepository(private val context: Context) {
   }
 
   private val databaseId: String = context.getString(R.string.firestore_database_id)
+  private val firebaseApp: FirebaseApp =
+    FirebaseApp.getApps(context).firstOrNull() ?: FirebaseApp.initializeApp(context) ?: FirebaseApp.getInstance()
   private val auth: FirebaseAuth = Firebase.auth
-  private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance(FirebaseApp.getInstance(), databaseId)
+  private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance(firebaseApp, databaseId)
   private val credentialManager: CredentialManager = CredentialManager.create(context)
 
   fun currentUser(): FirebaseUser? = auth.currentUser
@@ -96,6 +100,12 @@ class OwnerFirebaseRepository(private val context: Context) {
         .build()
       val result = credentialManager.getCredential(activityContext, request)
       authenticateCredential(result.credential)
+    } catch (e: NoCredentialException) {
+      Log.i(TAG, "No authorized Google credentials available for silent sign-in", e)
+      Result.failure(e)
+    } catch (e: GetCredentialCancellationException) {
+      Log.w(TAG, "Silent Google Sign-In cancelled", e)
+      Result.failure(e)
     } catch (e: GetCredentialException) {
       Result.failure(e)
     } catch (e: Exception) {
@@ -113,6 +123,12 @@ class OwnerFirebaseRepository(private val context: Context) {
         .build()
       val result = credentialManager.getCredential(activityContext, request)
       authenticateCredential(result.credential)
+    } catch (e: GetCredentialCancellationException) {
+      Log.w(TAG, "Interactive Google Sign-In cancelled by user or config mismatch", e)
+      Result.failure(IllegalStateException("Sign-in was cancelled. Please select a Google account to continue.", e))
+    } catch (e: NoCredentialException) {
+      Log.w(TAG, "No Google account available on device", e)
+      Result.failure(IllegalStateException("No Google account found on this device. Please add a Google account in Settings.", e))
     } catch (e: GetCredentialException) {
       Result.failure(e)
     } catch (e: Exception) {
